@@ -362,9 +362,10 @@
             </button>
           </div>
           <select id="selectApiModel" class="w-full rounded-xl bg-[#0b0d12] border border-[#2a3044] focus:border-amber-400 focus:outline-none px-3.5 py-3 font-mono text-white">
-            <option value="gemini-3.8-flash" selected>gemini-3.8-flash (최신 · 심층 분석 추천)</option>
-            <option value="gemini-3.6-flash">gemini-3.6-flash (안정형 Flash · 혼잡 시 추천)</option>
-            <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (초경량 · 빠른 응답)</option>
+            <option value="gemini-2.5-flash" selected>gemini-2.5-flash (안정 · 심층 분석 추천)</option>
+            <option value="gemini-2.5-pro">gemini-2.5-pro (고성능 추론 · 정밀 해석)</option>
+            <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (초경량 · 빠른 응답)</option>
+            <option value="gemini-2.0-flash">gemini-2.0-flash (범용 안정형)</option>
             <option value="gemini-flash-latest">gemini-flash-latest (자동 최신 별칭)</option>
           </select>
           <p class="text-[11px] text-gray-400 leading-snug">
@@ -373,7 +374,7 @@
         </div>
 
         <!-- 테스트 / 탐색 상태 메시지 -->
-        <div id="apiTestStatusBox" class="hidden rounded-xl border px-3.5 py-3 text-xs leading-relaxed"></div>
+        <div id="apiModalStatus" class="hidden rounded-xl border px-3.5 py-3 text-xs leading-relaxed"></div>
 
         <!-- 저장 / 테스트 / 삭제 버튼 -->
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
@@ -556,11 +557,17 @@
 
         <!-- 출생지역 검색 & 경도 보정 + 진태양시 프리뷰 -->
         <div class="rounded-2xl bg-gradient-to-b from-[#171c2b] to-[#111521] border border-amber-500/35 p-3.5 sm:p-4 space-y-3">
-          <div class="flex items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <label for="inputCitySearch" class="text-xs font-bold text-amber-300 flex items-center gap-1.5">
-              <span>📍</span> 출생지역 검색 (전국 150+ & 해외)
+              <span>📍</span> 출생지역 검색 (전국 250+ 시·군·구 & 해외)
             </label>
-            <span id="eraTagBadge" class="text-[10px] font-mono text-gray-300 bg-white/5 border border-[#2a3044] px-2 py-0.5 rounded-md">KST (UTC+9)</span>
+            <div class="flex items-center gap-1.5">
+              <button type="button" id="btnToggleRegionBrowser" onclick="window.toggleRegionBrowser && window.toggleRegionBrowser()"
+                class="touch-compact text-[11px] px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/45 text-amber-200 font-bold transition">
+                🗺️ 시·도별 탐색
+              </button>
+              <span id="eraTagBadge" class="text-[10px] font-mono text-gray-300 bg-white/5 border border-[#2a3044] px-2 py-0.5 rounded-md">KST (UTC+9)</span>
+            </div>
           </div>
 
           <!-- 자동완성 검색창 -->
@@ -568,12 +575,22 @@
             <div class="relative">
               <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm pointer-events-none">🔍</span>
               <input id="inputCitySearch" type="text" autocomplete="off" value="서울특별시"
-                placeholder="지역명·초성·해외도시 검색 (예: 서울, 부산, 도쿄)"
+                placeholder="지역명·초성·해외도시 검색 (예: 경북 영주, 분당, 전주, 도쿄)"
                 class="w-full rounded-xl bg-[#0b0d12] border border-[#2a3044] focus:border-amber-400 focus:outline-none pl-9 pr-11 py-2.5 text-white placeholder-gray-500" />
               <button id="btnClearCitySearch" type="button" title="검색어 지우기"
                 class="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-lg text-gray-400 hover:text-white hover:bg-white/10 flex items-center justify-center text-xs transition">✕</button>
             </div>
             <div id="cityDropdown" class="hidden absolute left-0 right-0 top-[calc(100%+6px)] z-50 rounded-xl bg-[#0e121d] border border-amber-500/45 shadow-2xl shadow-black/90 max-h-64 overflow-y-auto divide-y divide-white/5"></div>
+          </div>
+
+          <!-- 접이식 시·도별 탐색 패널 -->
+          <div id="regionBrowserPanel" class="hidden rounded-xl bg-[#0b0d12] border border-[#2a3044] p-3 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold text-amber-300">시·도 선택 (클릭하여 전국 시·군·구 바로 찾기)</span>
+              <button type="button" onclick="window.toggleRegionBrowser && window.toggleRegionBrowser(false)" class="touch-compact text-[11px] text-gray-400 hover:text-white px-2">닫기 ✕</button>
+            </div>
+            <div id="provinceFilterTabs" class="flex flex-wrap gap-1"></div>
+            <div id="provinceCityChips" class="max-h-44 overflow-y-auto flex flex-wrap gap-1.5 pt-2 border-t border-white/10"></div>
           </div>
 
           <!-- 빠른선택 6개 도시 -->
@@ -889,116 +906,189 @@
       }
 
       /*************************************************************************
-       * 1. 전국 150+ 시·군·구 & 해외 주요 도시 경도 DB (개인 특정 지역 제외, 범용 구성)
+       * 1. 전국 250+ 모든 시·군·구 & 해외 주요 도시 경도 DB (전수 수록)
        *************************************************************************/
       var RAW_REGIONS = [
         { prov: '서울특별시', abbr: '서울', isKorea: true, items: [
-          ['서울특별시', 126.978, '서울 전체'], ['강남구', 127.047, '강남 역삼 삼성'], ['서초구', 127.032, '서초 반포'],
-          ['송파구', 127.106, '송파 잠실'], ['강동구', 127.124, '강동 천호'], ['마포구', 126.901, '마포 홍대'],
-          ['용산구', 126.990, '용산 이태원'], ['영등포구', 126.896, '여의도 영등포'], ['종로구', 126.979, '종로 광화문'],
-          ['중구', 126.997, '명동 을지로'], ['성동구', 127.037, '성수 왕십리'], ['광진구', 127.082, '건대 광진'],
-          ['동대문구', 127.040, '청량리'], ['노원구', 127.056, '노원 상계'], ['은평구', 126.929, '은평 연신내'],
-          ['서대문구', 126.937, '신촌'], ['강서구', 126.849, '마곡 김포공항'], ['양천구', 126.866, '목동'],
-          ['구로구', 126.887, '구로 신도림'], ['동작구', 126.939, '사당 노량진'], ['관악구', 126.952, '신림 서울대']
-        ]},
-        { prov: '경기도', abbr: '경기', isKorea: true, items: [
-          ['수원시', 127.028, '수원 영통 광교'], ['용인시', 127.177, '용인 수지 기흥'], ['고양시', 126.832, '고양 일산'],
-          ['화성시', 126.831, '화성 동탄'], ['성남시', 127.126, '성남 판교'], ['부천시', 126.766, '부천 중동'],
-          ['남양주시', 127.216, '남양주 다산'], ['안산시', 126.831, '안산'], ['평택시', 127.112, '평택 고덕'],
-          ['안양시', 126.957, '안양 평촌'], ['시흥시', 126.803, '시흥 배곧'], ['파주시', 126.780, '파주 운정'],
-          ['김포시', 126.716, '김포 한강'], ['의정부시', 127.034, '의정부'], ['광주시', 127.255, '경기광주'],
-          ['하남시', 127.215, '하남 미사'], ['광명시', 126.864, '광명'], ['군포시', 126.935, '군포 산본'],
-          ['오산시', 127.077, '오산'], ['이천시', 127.435, '이천'], ['안성시', 127.279, '안성'],
-          ['구리시', 127.129, '구리'], ['의왕시', 126.968, '의왕'], ['포천시', 127.200, '포천'],
-          ['양주시', 127.045, '양주 옥정'], ['여주시', 127.637, '여주'], ['과천시', 126.988, '과천'],
-          ['양평군', 127.487, '양평'], ['가평군', 127.510, '가평'], ['동두천시', 127.061, '동두천']
-        ]},
-        { prov: '인천광역시', abbr: '인천', isKorea: true, items: [
-          ['인천광역시', 126.705, '인천 전체'], ['연수구', 126.678, '송도 연수'], ['남동구', 126.732, '구월 논현'],
-          ['부평구', 126.722, '부평'], ['서구', 126.676, '청라 검단'], ['계양구', 126.738, '계양'],
-          ['미추홀구', 126.650, '주안'], ['중구', 126.622, '영종 인천공항'], ['강화군', 126.488, '강화']
+          ['서울특별시', 126.978, '서울 전체'], ['강남구', 127.047, '강남 역삼 삼성 압구정'], ['강동구', 127.124, '강동 천호'],
+          ['강북구', 127.025, '강북 미아 수유'], ['강서구', 126.849, '강서 마곡 김포공항'], ['관악구', 126.951, '관악 신림 서울대'],
+          ['광진구', 127.082, '광진 건대'], ['구로구', 126.887, '구로 신도림'], ['금천구', 126.895, '금천 가산 독산'],
+          ['노원구', 127.056, '노원 상계 중계'], ['도봉구', 127.047, '도봉 창동'], ['동대문구', 127.040, '동대문 청량리'],
+          ['동작구', 126.939, '동작 사당 노량진'], ['마포구', 126.901, '마포 홍대 상암'], ['서대문구', 126.936, '서대문 신촌'],
+          ['서초구', 127.032, '서초 반포'], ['성동구', 127.037, '성동 성수 왕십리'], ['성북구', 127.017, '성북 길음'],
+          ['송파구', 127.106, '송파 잠실'], ['양천구', 126.866, '양천 목동'], ['영등포구', 126.896, '영등포 여의도'],
+          ['용산구', 126.990, '용산 이태원'], ['은평구', 126.929, '은평 연신내'], ['종로구', 126.979, '종로 광화문'],
+          ['중구', 126.997, '명동 을지로'], ['중랑구', 127.093, '중랑 상봉']
         ]},
         { prov: '부산광역시', abbr: '부산', isKorea: true, items: [
-          ['부산광역시', 129.075, '부산 전체'], ['해운대구', 129.164, '해운대 센텀'], ['부산진구', 129.053, '서면'],
-          ['수영구', 129.113, '광안리'], ['동래구', 129.084, '동래'], ['남구', 129.084, '대연'],
-          ['사하구', 128.975, '하단'], ['북구', 128.990, '화명'], ['금정구', 129.092, '부산대'],
-          ['강서구', 128.981, '명지'], ['연제구', 129.080, '연산'], ['기장군', 129.222, '기장']
+          ['부산광역시', 129.075, '부산 전체'], ['강서구', 128.980, '부산강서 명지'], ['금정구', 129.092, '금정 부산대'],
+          ['기장군', 129.222, '기장 정관'], ['남구', 129.084, '부산남구 대연'], ['동구', 129.045, '부산동구 부산역'],
+          ['동래구', 129.083, '동래'], ['부산진구', 129.053, '부산진 서면'], ['북구', 128.990, '부산북구 화명'],
+          ['사상구', 128.991, '사상'], ['사하구', 128.974, '사하 하단'], ['서구', 129.024, '부산서구'],
+          ['수영구', 129.113, '수영 광안리'], ['연제구', 129.079, '연제 연산'], ['영도구', 129.068, '영도'],
+          ['중구', 129.032, '부산중구 남포동'], ['해운대구', 129.163, '해운대 센텀']
         ]},
         { prov: '대구광역시', abbr: '대구', isKorea: true, items: [
-          ['대구광역시', 128.601, '대구 전체'], ['수성구', 128.631, '범어 수성'], ['달서구', 128.533, '성서 월배'],
-          ['중구', 128.606, '동성로'], ['동구', 128.636, '동대구'], ['북구', 128.583, '칠곡'],
-          ['달성군', 128.431, '다사 현풍']
+          ['대구광역시', 128.601, '대구 전체'], ['군위군', 128.572, '군위 경북군위'], ['남구', 128.597, '대구남구'],
+          ['달서구', 128.532, '달서 성서 월배'], ['달성군', 128.431, '달성 다사 현풍'], ['동구', 128.635, '대구동구 동대구'],
+          ['북구', 128.582, '대구북구 칠곡'], ['서구', 128.559, '대구서구'], ['수성구', 128.630, '수성 범어'],
+          ['중구', 128.606, '대구중구 동성로']
         ]},
-        { prov: '대전광역시', abbr: '대전', isKorea: true, items: [
-          ['대전광역시', 127.385, '대전 전체'], ['서구', 127.384, '둔산 도안'], ['유성구', 127.356, '유성 노은'],
-          ['중구', 127.421, '은행'], ['동구', 127.455, '대전역'], ['대덕구', 127.415, '신탄진']
+        { prov: '인천광역시', abbr: '인천', isKorea: true, items: [
+          ['인천광역시', 126.705, '인천 전체'], ['강화군', 126.487, '강화'], ['계양구', 126.737, '계양'],
+          ['남동구', 126.731, '남동 구월 논현'], ['동구', 126.643, '인천동구'], ['미추홀구', 126.650, '미추홀 남구 주안'],
+          ['부평구', 126.721, '부평'], ['서구', 126.675, '인천서구 청라 검단'], ['연수구', 126.678, '연수 송도'],
+          ['옹진군', 126.636, '옹진 백령'], ['중구', 126.621, '인천중구 영종 인천공항']
         ]},
         { prov: '광주광역시', abbr: '광주', isKorea: true, items: [
-          ['광주광역시', 126.851, '광주 전체'], ['서구', 126.890, '상무지구'], ['북구', 126.912, '용봉 첨단'],
-          ['광산구', 126.794, '수완 송정'], ['남구', 126.902, '봉선'], ['동구', 126.923, '충장로']
+          ['광주광역시', 126.851, '광주 전체'], ['광산구', 126.793, '광산 수완 송정'], ['남구', 126.902, '광주남구 봉선'],
+          ['동구', 126.923, '광주동구 충장로'], ['북구', 126.912, '광주북구 용봉 첨단'], ['서구', 126.889, '광주서구 상무']
+        ]},
+        { prov: '대전광역시', abbr: '대전', isKorea: true, items: [
+          ['대전광역시', 127.384, '대전 전체'], ['대덕구', 127.415, '대덕 신탄진'], ['동구', 127.454, '대전동구 대전역'],
+          ['서구', 127.383, '대전서구 둔산 도안'], ['유성구', 127.356, '유성 노은 대덕연구단지'], ['중구', 127.421, '대전중구 은행']
         ]},
         { prov: '울산광역시', abbr: '울산', isKorea: true, items: [
-          ['울산광역시', 129.311, '울산 전체'], ['남구', 129.330, '삼산 무거'], ['중구', 129.332, '성남'],
-          ['북구', 129.361, '호계'], ['동구', 129.417, '방어'], ['울주군', 129.242, '언양']
+          ['울산광역시', 129.311, '울산 전체'], ['남구', 129.330, '울산남구 삼산 무거'], ['동구', 129.418, '울산동구 방어'],
+          ['북구', 129.361, '울산북구 호계'], ['울주군', 129.242, '울주 언양'], ['중구', 129.332, '울산중구 성남']
         ]},
         { prov: '세종특별자치시', abbr: '세종', isKorea: true, items: [
           ['세종특별자치시', 127.289, '세종 세종시 조치원']
         ]},
+        { prov: '경기도', abbr: '경기', isKorea: true, items: [
+          ['가평군', 127.510, '가평'], ['고양시', 126.832, '고양 일산'], ['고양시 덕양구', 126.832, '덕양 화정'],
+          ['고양시 일산동구', 126.774, '일산동구 일산'], ['고양시 일산서구', 126.751, '일산서구 일산'],
+          ['과천시', 126.987, '과천'], ['광명시', 126.864, '광명'], ['광주시', 127.255, '경기광주'],
+          ['구리시', 127.129, '구리'], ['군포시', 126.935, '군포 산본'], ['김포시', 126.715, '김포 한강'],
+          ['남양주시', 127.216, '남양주 다산 별내'], ['동두천시', 127.060, '동두천'],
+          ['부천시', 126.766, '부천 중동 상동'], ['부천시 원미구', 126.783, '원미'], ['부천시 소사구', 126.795, '소사'], ['부천시 오정구', 126.792, '오정'],
+          ['성남시', 127.126, '성남'], ['성남시 분당구', 127.118, '분당 판교 정자 서현'],
+          ['성남시 수정구', 127.145, '성남수정 위례'], ['성남시 중원구', 127.137, '성남중원 모란'],
+          ['수원시', 127.028, '수원'], ['수원시 권선구', 126.971, '권선'], ['수원시 영통구', 127.046, '영통 광교'],
+          ['수원시 장안구', 127.010, '장안'], ['수원시 팔달구', 127.020, '팔달'],
+          ['시흥시', 126.803, '시흥 배곧 정왕'], ['안산시', 126.830, '안산'], ['안산시 단원구', 126.812, '단원'], ['안산시 상록구', 126.846, '상록'],
+          ['안성시', 127.279, '안성'], ['안양시', 126.956, '안양'], ['안양시 동안구', 126.951, '동안 평촌'], ['안양시 만안구', 126.921, '만안'],
+          ['양주시', 127.045, '양주 옥정'], ['양평군', 127.487, '양평'], ['여주시', 127.637, '여주'],
+          ['연천군', 127.074, '연천'], ['오산시', 127.077, '오산'], ['용인시', 127.177, '용인'],
+          ['용인시 기흥구', 127.114, '기흥 동백'], ['용인시 수지구', 127.097, '수지 죽전'], ['용인시 처인구', 127.202, '처인'],
+          ['의왕시', 126.968, '의왕'], ['의정부시', 127.033, '의정부'], ['이천시', 127.435, '이천'],
+          ['파주시', 126.780, '파주 운정'], ['평택시', 127.112, '평택 고덕 송탄'], ['포천시', 127.200, '포천'],
+          ['하남시', 127.214, '하남 미사'], ['화성시', 126.831, '화성 동탄 병점 향남']
+        ]},
         { prov: '강원특별자치도', abbr: '강원', isKorea: true, items: [
-          ['춘천시', 127.730, '춘천'], ['원주시', 127.920, '원주'], ['강릉시', 128.876, '강릉'],
-          ['속초시', 128.592, '속초'], ['동해시', 129.114, '동해'], ['삼척시', 129.165, '삼척'],
-          ['태백시', 128.986, '태백'], ['홍천군', 127.889, '홍천'], ['평창군', 128.391, '평창'], ['양양군', 128.619, '양양']
+          ['강릉시', 128.876, '강릉 강원도'], ['고성군', 128.467, '강원고성'], ['동해시', 129.114, '동해'],
+          ['삼척시', 129.165, '삼척'], ['속초시', 128.591, '속초'], ['양구군', 127.989, '양구'],
+          ['양양군', 128.619, '양양'], ['영월군', 128.461, '영월'], ['원주시', 127.920, '원주'],
+          ['인제군', 128.170, '인제'], ['정선군', 128.660, '정선'], ['철원군', 127.313, '철원'],
+          ['춘천시', 127.729, '춘천'], ['태백시', 128.985, '태백'], ['평창군', 128.390, '평창'],
+          ['홍천군', 127.888, '홍천'], ['화천군', 127.708, '화천'], ['횡성군', 127.985, '횡성']
         ]},
         { prov: '충청북도', abbr: '충북', isKorea: true, items: [
-          ['청주시', 127.490, '청주 오창 오송'], ['충주시', 127.926, '충주'], ['제천시', 128.191, '제천'],
-          ['진천군', 127.435, '진천'], ['음성군', 127.690, '음성'], ['옥천군', 127.571, '옥천'], ['단양군', 128.366, '단양']
+          ['괴산군', 127.786, '괴산'], ['단양군', 128.365, '단양'], ['보은군', 127.729, '보은'],
+          ['영동군', 127.783, '영동'], ['옥천군', 127.571, '옥천'], ['음성군', 127.690, '음성'],
+          ['제천시', 128.191, '제천'], ['증평군', 127.581, '증평'], ['진천군', 127.435, '진천'],
+          ['청주시', 127.489, '청주 오창 오송'], ['청주시 상당구', 127.491, '상당'], ['청주시 서원구', 127.459, '서원'],
+          ['청주시 흥덕구', 127.427, '흥덕'], ['청주시 청원구', 127.489, '청원'], ['충주시', 127.925, '충주']
         ]},
         { prov: '충청남도', abbr: '충남', isKorea: true, items: [
-          ['천안시', 127.114, '천안 불당'], ['아산시', 127.002, '아산 온양'], ['서산시', 126.450, '서산'],
-          ['당진시', 126.630, '당진'], ['공주시', 127.119, '공주'], ['논산시', 127.099, '논산'],
-          ['보령시', 126.613, '보령'], ['홍성군', 126.661, '홍성 내포'], ['태안군', 126.298, '태안']
+          ['계룡시', 127.248, '계룡'], ['공주시', 127.119, '공주'], ['금산군', 127.488, '금산'],
+          ['논산시', 127.098, '논산'], ['당진시', 126.645, '당진'], ['보령시', 126.612, '보령 대천'],
+          ['부여군', 126.910, '부여'], ['서산시', 126.450, '서산'], ['서천군', 126.691, '서천'],
+          ['아산시', 127.001, '아산 온양'], ['예산군', 126.842, '예산'], ['천안시', 127.113, '천안 불당'],
+          ['천안시 동남구', 127.152, '천안동남'], ['천안시 서북구', 127.113, '천안서북'], ['청양군', 126.802, '청양'],
+          ['태안군', 126.298, '태안'], ['홍성군', 126.660, '홍성 내포']
         ]},
         { prov: '전북특별자치도', abbr: '전북', isKorea: true, items: [
-          ['전주시', 127.148, '전주'], ['익산시', 126.958, '익산'], ['군산시', 126.737, '군산'],
-          ['정읍시', 126.856, '정읍'], ['남원시', 127.390, '남원'], ['김제시', 126.881, '김제'], ['완주군', 127.162, '완주']
+          ['고창군', 126.702, '고창 전라북도'], ['군산시', 126.736, '군산'], ['김제시', 126.880, '김제'],
+          ['남원시', 127.390, '남원'], ['무주군', 127.660, '무주'], ['부안군', 126.733, '부안'],
+          ['순창군', 127.137, '순창'], ['완주군', 127.147, '완주'], ['익산시', 126.957, '익산 이리'],
+          ['임실군', 127.289, '임실'], ['장수군', 127.521, '장수'], ['전주시', 127.148, '전주 전라북도'],
+          ['전주시 덕진구', 127.121, '덕진'], ['전주시 완산구', 127.148, '완산'], ['정읍시', 126.856, '정읍'],
+          ['진안군', 127.424, '진안']
         ]},
         { prov: '전라남도', abbr: '전남', isKorea: true, items: [
-          ['여수시', 127.662, '여수'], ['순천시', 127.488, '순천'], ['목포시', 126.392, '목포'],
-          ['광양시', 127.696, '광양'], ['나주시', 126.711, '나주'], ['무안군', 126.482, '무안 남악'],
-          ['해남군', 126.599, '해남'], ['완도군', 126.755, '완도']
+          ['강진군', 126.767, '강진'], ['고흥군', 127.275, '고흥'], ['곡성군', 127.291, '곡성'],
+          ['광양시', 127.695, '광양'], ['구례군', 127.462, '구례'], ['나주시', 126.710, '나주'],
+          ['담양군', 126.988, '담양'], ['목포시', 126.392, '목포'], ['무안군', 126.481, '무안 남악'],
+          ['보성군', 127.080, '보성'], ['순천시', 127.487, '순천'], ['신안군', 126.108, '신안'],
+          ['여수시', 127.662, '여수 여천'], ['영광군', 126.512, '영광'], ['영암군', 126.696, '영암'],
+          ['완도군', 126.755, '완도'], ['장성군', 126.784, '장성'], ['장흥군', 126.906, '장흥'],
+          ['진도군', 126.263, '진도'], ['함평군', 126.516, '함평'], ['해남군', 126.598, '해남'],
+          ['화순군', 126.986, '화순']
         ]},
         { prov: '경상북도', abbr: '경북', isKorea: true, items: [
-          ['포항시', 129.365, '포항'], ['구미시', 128.344, '구미'], ['경산시', 128.741, '경산'],
-          ['경주시', 129.225, '경주'], ['안동시', 128.729, '안동'], ['김천시', 128.114, '김천'],
-          ['영천시', 128.939, '영천'], ['상주시', 128.159, '상주'], ['문경시', 128.187, '문경'],
-          ['칠곡군', 128.402, '칠곡'], ['울진군', 129.401, '울진'], ['울릉군', 130.906, '울릉']
+          ['경산시', 128.741, '경산'], ['경주시', 129.224, '경주'], ['고령군', 128.262, '고령'],
+          ['구미시', 128.344, '구미'], ['김천시', 128.113, '김천'], ['문경시', 128.186, '문경 점촌'],
+          ['봉화군', 128.732, '봉화'], ['상주시', 128.159, '상주'], ['성주군', 128.283, '성주'],
+          ['안동시', 128.729, '안동'], ['영덕군', 129.365, '영덕'], ['영양군', 129.112, '영양'],
+          ['영주시', 128.624, '영주 풍기'], ['영천시', 128.938, '영천'], ['예천군', 128.452, '예천'],
+          ['울릉군', 130.905, '울릉 울릉도'], ['울진군', 129.400, '울진'], ['의성군', 128.697, '의성'],
+          ['청도군', 128.733, '청도'], ['청송군', 129.057, '청송'], ['칠곡군', 128.401, '칠곡 왜관'],
+          ['포항시', 129.343, '포항'], ['포항시 남구', 129.358, '포항남구'], ['포항시 북구', 129.343, '포항북구']
         ]},
         { prov: '경상남도', abbr: '경남', isKorea: true, items: [
-          ['창원시', 128.681, '창원 마산 진해'], ['김해시', 128.889, '김해 장유'], ['진주시', 128.108, '진주'],
-          ['양산시', 129.037, '양산 물금'], ['거제시', 128.621, '거제'], ['통영시', 128.433, '통영'],
-          ['사천시', 128.064, '사천'], ['밀양시', 128.746, '밀양'], ['남해군', 127.892, '남해']
+          ['거제시', 128.621, '거제'], ['거창군', 127.909, '거창'], ['고성군', 128.322, '경남고성'],
+          ['김해시', 128.889, '김해 장유'], ['남해군', 127.892, '남해'], ['밀양시', 128.746, '밀양'],
+          ['사천시', 128.064, '사천 삼천포'], ['산청군', 127.873, '산청'], ['양산시', 129.037, '양산 물금'],
+          ['의령군', 128.261, '의령'], ['진주시', 128.107, '진주'], ['창녕군', 128.492, '창녕'],
+          ['창원시', 128.681, '창원'], ['창원시 마산합포구', 128.567, '마산합포 마산'], ['창원시 마산회원구', 128.578, '마산회원 마산'],
+          ['창원시 성산구', 128.681, '성산'], ['창원시 의창구', 128.640, '의창'], ['창원시 진해구', 128.660, '진해'],
+          ['통영시', 128.433, '통영 충무'], ['하동군', 127.751, '하동'], ['함안군', 128.406, '함안'],
+          ['함양군', 127.725, '함양'], ['합천군', 128.165, '합천']
         ]},
         { prov: '제주특별자치도', abbr: '제주', isKorea: true, items: [
-          ['제주시', 126.531, '제주 애월'], ['서귀포시', 126.560, '서귀포 중문']
+          ['서귀포시', 126.560, '서귀포 중문 성산'], ['제주시', 126.531, '제주 애월 한림']
         ]},
         { prov: '해외 주요 도시', abbr: '해외', isKorea: false, items: [
-          ['일본 도쿄', 139.692, 'tokyo 일본 동경', 135],
+          ['일본 도쿄', 139.770, 'tokyo 일본 동경 우에노 신주쿠 시부야', 135],
           ['일본 오사카', 135.502, 'osaka 일본 오사카', 135],
+          ['일본 교토', 135.768, 'kyoto 일본 교토', 135],
+          ['일본 나고야', 136.906, 'nagoya 일본 나고야', 135],
           ['일본 후쿠오카', 130.402, 'fukuoka 일본 후쿠오카', 135],
+          ['일본 삿포로', 141.354, 'sapporo 일본 삿포로 홋카이도', 135],
+          ['일본 요코하마', 139.638, 'yokohama 일본 요코하마', 135],
           ['중국 베이징', 116.407, 'beijing 북경 중국', 120],
           ['중국 상하이', 121.474, 'shanghai 상해 중국', 120],
+          ['중국 광저우', 113.264, 'guangzhou 광주 중국', 120],
+          ['중국 선전', 114.058, 'shenzhen 심천 중국', 120],
+          ['중국 칭다오', 120.383, 'qingdao 청도 중국', 120],
+          ['중국 다롄', 121.615, 'dalian 대련 중국', 120],
+          ['대만 타이베이', 121.565, 'taipei 대만 타이페이', 120],
           ['홍콩', 114.169, 'hongkong 홍콩', 120],
-          ['대만 타이베이', 121.565, 'taipei 대만', 120],
           ['싱가포르', 103.820, 'singapore 싱가포르', 120],
-          ['호주 시드니', 151.209, 'sydney 호주 시드니', 150],
+          ['베트남 하노이', 105.834, 'hanoi 베트남 하노이', 105],
+          ['베트남 호찌민', 106.630, 'hochiminh 사이공 베트남 호치민', 105],
+          ['태국 방콕', 100.502, 'bangkok 태국 방콕', 105],
+          ['필리핀 마닐라', 120.984, 'manila 필리핀 마닐라', 120],
+          ['인도네시아 자카르타', 106.846, 'jakarta 인도네시아 자카르타', 105],
+          ['말레이시아 쿠알라룸푸르', 101.687, 'kualalumpur 말레이시아', 120],
+          ['미국 뉴욕', -74.006, 'newyork nyc 미국 뉴욕', -75],
+          ['미국 LA', -118.244, 'la losangeles 엘에이 로스앤젤레스 미국', -120],
+          ['미국 샌프란시스코', -122.419, 'sanfrancisco sf 미국', -120],
+          ['미국 시카고', -87.630, 'chicago 미국 시카고', -90],
+          ['미국 시애틀', -122.332, 'seattle 미국 시애틀', -120],
+          ['미국 호놀룰루', -157.858, 'honolulu hawaii 하와이 미국', -150],
+          ['캐나다 밴쿠버', -123.121, 'vancouver 캐나다 밴쿠버', -120],
+          ['캐나다 토론토', -79.383, 'toronto 캐나다 토론토', -75],
           ['영국 런던', -0.128, 'london 영국 런던', 0],
           ['프랑스 파리', 2.352, 'paris 프랑스 파리', 15],
-          ['미국 뉴욕', -74.006, 'newyork nyc 미국 뉴욕', -75],
-          ['미국 LA', -118.244, 'la losangeles 엘에이 미국', -120],
-          ['미국 샌프란시스코', -122.419, 'sanfrancisco sf 미국', -120],
-          ['캐나다 밴쿠버', -123.121, 'vancouver 캐나다 밴쿠버', -120]
+          ['독일 프랑크푸르트', 8.682, 'frankfurt 독일 프랑크푸르트', 15],
+          ['호주 시드니', 151.209, 'sydney 호주 시드니', 150],
+          ['호주 멜버른', 144.963, 'melbourne 호주 멜버른', 150]
         ]}
       ];
+
+      var PROV_ALIASES = {
+        '경상북도': '경상북도 경북', '경상남도': '경상남도 경남',
+        '충청북도': '충청북도 충북', '충청남도': '충청남도 충남',
+        '전북특별자치도': '전북특별자치도 전라북도 전북', '전라남도': '전라남도 전남',
+        '강원특별자치도': '강원특별자치도 강원도 강원', '경기도': '경기도 경기',
+        '제주특별자치도': '제주특별자치도 제주도 제주', '서울특별시': '서울특별시 서울시 서울',
+        '부산광역시': '부산광역시 부산시 부산', '대구광역시': '대구광역시 대구시 대구',
+        '인천광역시': '인천광역시 인천시 인천', '광주광역시': '광주광역시 광주시 광주',
+        '대전광역시': '대전광역시 대전시 대전', '울산광역시': '울산광역시 울산시 울산',
+        '세종특별자치시': '세종특별자치시 세종시 세종'
+      };
 
       var CHOSUNG = ['ㄱ','ㄲ','ㄴ','ㄷ','ㄸ','ㄹ','ㅁ','ㅂ','ㅃ','ㅅ','ㅆ','ㅇ','ㅈ','ㅉ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
       function getChosung(str) {
@@ -1016,7 +1106,9 @@
           var name = it[0], lon = it[1], alias = it[2] || '', mer = it[3] != null ? it[3] : null;
           var isRoot = (name === g.prov);
           var fullName = (!g.isKorea || isRoot) ? name : (g.prov + ' ' + name);
-          var searchText = (fullName + ' ' + g.abbr + ' ' + name + ' ' + alias).toLowerCase();
+          var baseName = name.replace(/(특별시|광역시|특별자치시|특별자치도|시|군|구)$/, '');
+          var provExp = PROV_ALIASES[g.prov] || (g.prov + ' ' + g.abbr);
+          var searchText = (fullName + ' ' + provExp + ' ' + name + ' ' + baseName + ' ' + alias).toLowerCase();
           CITY_DB.push({
             prov: g.prov, abbr: g.abbr, name: name, fullName: fullName, lon: lon,
             isKorea: g.isKorea, overseasMeridian: mer,
@@ -1579,19 +1671,34 @@
       /*************************************************************************
        * 4. Gemini API 모달 & 503/429/404 자동 우회 엔진 (callGeminiWithFallback)
        *************************************************************************/
-      var KEY_STORAGE = 'saju_roast_gemini_key_v2';
-      var MODEL_STORAGE = 'saju_roast_gemini_model_v2';
+      var KEY_STORAGE = 'saju_roast_gemini_key_v3';
+      var MODEL_STORAGE = 'saju_roast_gemini_model_v3';
       var DEFAULT_MODELS = [
-        { id: 'gemini-3.8-flash',      label: 'gemini-3.8-flash (최신 · 심층 분석 추천)' },
-        { id: 'gemini-3.6-flash',      label: 'gemini-3.6-flash (안정형 Flash · 혼잡 시 추천)' },
-        { id: 'gemini-3.5-flash-lite', label: 'gemini-3.5-flash-lite (초경량 · 빠른 응답)' },
+        { id: 'gemini-2.5-flash',      label: 'gemini-2.5-flash (안정 · 심층 분석 추천)' },
+        { id: 'gemini-2.5-pro',        label: 'gemini-2.5-pro (고성능 추론 · 정밀 해석)' },
+        { id: 'gemini-2.5-flash-lite', label: 'gemini-2.5-flash-lite (초경량 · 빠른 응답)' },
+        { id: 'gemini-2.0-flash',      label: 'gemini-2.0-flash (범용 안정형)' },
         { id: 'gemini-flash-latest',   label: 'gemini-flash-latest (자동 최신 별칭)' }
       ];
       var isVerified = false;
       var discoveredModels = [];
 
       function getApiKey() { return (safeStorage.getItem(KEY_STORAGE) || '').trim(); }
-      function getApiModel() { return (safeStorage.getItem(MODEL_STORAGE) || 'gemini-3.8-flash').trim(); }
+      function getApiModel() { return (safeStorage.getItem(MODEL_STORAGE) || 'gemini-2.5-flash').trim(); }
+
+      function setModalStatus(htmlMsg, tone) {
+        var sb = byId('apiModalStatus');
+        if (!sb) return;
+        var styles = {
+          loading: 'rounded-xl border px-3.5 py-3 text-xs leading-relaxed bg-sky-500/15 border-sky-500/45 text-sky-200',
+          success: 'rounded-xl border px-3.5 py-3 text-xs leading-relaxed bg-emerald-500/15 border-emerald-500/50 text-emerald-200',
+          warn:    'rounded-xl border px-3.5 py-3 text-xs leading-relaxed bg-amber-500/15 border-amber-500/45 text-amber-200',
+          error:   'rounded-xl border px-3.5 py-3 text-xs leading-relaxed bg-red-500/15 border-red-500/45 text-red-200',
+          neutral: 'rounded-xl border px-3.5 py-3 text-xs leading-relaxed bg-white/5 border-[#2a3044] text-gray-300'
+        };
+        sb.className = styles[tone || 'neutral'];
+        sb.innerHTML = htmlMsg;
+      }
 
       function updateApiHeaderBadge() {
         var badge = byId('apiKeyStatusBadge');
@@ -1621,9 +1728,8 @@
         for (var i = 0; i < sel.options.length; i++) {
           if (sel.options[i].value === savedM) { sel.value = savedM; break; }
         }
-        var sb = byId('apiTestStatusBox');
-        sb.classList.add('hidden');
-        sb.textContent = '';
+        var sb = byId('apiModalStatus');
+        if (sb) { sb.className = 'hidden'; sb.innerHTML = ''; }
         modal.classList.add('is-open');
         document.body.style.overflow = 'hidden';
       }
@@ -1645,19 +1751,14 @@
 
       async function discoverModels(apiKey, silent) {
         var key = (apiKey || '').trim();
-        var sb = byId('apiTestStatusBox');
         var btn = byId('btnDiscoverModels');
         if (!key) {
-          if (!silent && sb) {
-            sb.className = 'rounded-xl border px-3.5 py-2.5 text-xs bg-orange-500/15 border-orange-500/40 text-orange-200';
-            sb.textContent = '⚠️ 먼저 위 입력칸에 Gemini API 키(AIzaSy...)를 입력해 주세요.';
-          }
+          if (!silent) setModalStatus('⚠️ 먼저 위 입력칸에 Gemini API 키(<code>AIzaSy...</code>)를 입력해 주세요.', 'warn');
           return [];
         }
-        if (!silent && sb) {
+        if (!silent) {
           if (btn) btn.disabled = true;
-          sb.className = 'rounded-xl border px-3.5 py-2.5 text-xs bg-sky-500/15 border-sky-500/40 text-sky-200';
-          sb.textContent = '🔄 내 계정에서 사용 가능한 최신 Gemini 모델을 조회 중...';
+          setModalStatus('🔄 내 계정에서 사용 가능한 최신 Gemini 모델을 조회 중...', 'loading');
         }
         try {
           var res = await fetch('https://generativelanguage.googleapis.com/v1beta/models?key=' + encodeURIComponent(key));
@@ -1681,16 +1782,20 @@
             opts.push('<option value="' + id + '">' + id + ' (사용 가능)</option>');
           });
           sel.innerHTML = opts.join('');
-          if (seen[cur]) sel.value = cur;
-          if (!silent && sb) {
-            sb.className = 'rounded-xl border px-3.5 py-2.5 text-xs bg-emerald-500/15 border-emerald-500/45 text-emerald-200';
-            sb.textContent = '✅ 총 ' + list.length + '개의 사용 가능 모델을 드롭다운에 반영했습니다.';
+          if (seen[cur] && (list.length === 0 || list.indexOf(cur) !== -1)) {
+            sel.value = cur;
+          } else if (list.indexOf('gemini-2.5-flash') !== -1) {
+            sel.value = 'gemini-2.5-flash';
+          } else if (list.indexOf('gemini-flash-latest') !== -1) {
+            sel.value = 'gemini-flash-latest';
+          }
+          if (!silent) {
+            setModalStatus('✅ 총 <strong>' + list.length + '개</strong>의 사용 가능 모델을 불러왔습니다. (현재 선택: <code>' + escapeHtml(sel.value) + '</code>)', 'success');
           }
           return list;
         } catch (err) {
-          if (!silent && sb) {
-            sb.className = 'rounded-xl border px-3.5 py-2.5 text-xs bg-red-500/15 border-red-500/45 text-red-200';
-            sb.textContent = '❌ 모델 조회 실패: ' + err.message;
+          if (!silent) {
+            setModalStatus('❌ 모델 조회 실패: ' + escapeHtml(err.message), 'error');
           }
           return [];
         } finally {
@@ -1702,7 +1807,7 @@
         var key = (opts.apiKey || '').trim();
         if (!key) throw new Error('API 키가 비어 있습니다.');
 
-        var pool = [opts.preferredModel, 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-flash-latest']
+        var pool = [opts.preferredModel, 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-flash-latest', 'gemini-2.5-flash-lite']
           .concat(discoveredModels)
           .filter(Boolean);
         var uniqueModels = pool.filter(function (v, i, a) { return a.indexOf(v) === i; });
@@ -1713,8 +1818,8 @@
           for (var attempt = 1; attempt <= 2; attempt++) {
             if (opts.onProgress) {
               opts.onProgress(attempt === 1
-                ? (i === 0 ? '📡 ' + model + ' 요청 중...' : '🔄 대체 모델 [' + model + ']로 자동 전환 재시도 중...')
-                : '⏳ ' + model + ' 일시 혼잡 → 1.2초 후 재시도 중...');
+                ? (i === 0 ? '⏳ 연결 테스트 진행 중... (<code>' + escapeHtml(model) + '</code> 응답 확인 중)' : '🔄 대체 모델 [<code>' + escapeHtml(model) + '</code>]로 자동 전환 재시도 중...')
+                : '⏳ <code>' + escapeHtml(model) + '</code> 일시 혼잡 → 1.2초 후 재시도 중...');
             }
             var t0 = Date.now();
             try {
@@ -1739,11 +1844,11 @@
                 throw new Error('API 키 인증 오류 (HTTP ' + res.status + '): 키를 다시 확인해 주세요.');
               }
               if (res.status === 404) {
-                errs.push(model + ':404');
-                break; // 즉시 다음 모델로
+                errs.push(model + ':HTTP 404');
+                break;
               }
               if (res.status === 503 || res.status === 429 || res.status >= 500) {
-                errs.push(model + ':' + res.status);
+                errs.push(model + ':HTTP ' + res.status);
                 if (attempt < 2) {
                   await new Promise(function (r) { setTimeout(r, 1200); });
                   continue;
@@ -1758,7 +1863,7 @@
             }
           }
         }
-        throw new Error('모든 모델이 일시 혼잡합니다. 잠시 후 다시 시도하거나 [📋 프롬프트 복사]를 이용해 주세요. (' + errs.slice(0, 3).join(', ') + ')');
+        throw new Error('모든 모델 응답 실패 (' + errs.slice(0, 3).join(', ') + ')');
       }
 
       function handleSaveApiKey() {
@@ -1773,43 +1878,43 @@
       }
 
       async function handleTestApiKey() {
-        var key = byId('inputApiKey').value.trim();
-        var model = byId('selectApiModel').value;
-        var sb = byId('apiTestStatusBox');
+        var key = (byId('inputApiKey') ? byId('inputApiKey').value : '').trim();
+        var sel = byId('selectApiModel');
+        var model = sel ? sel.value : 'gemini-2.5-flash';
         var btn = byId('btnTestApiKey');
+
         if (!key) {
-          sb.className = 'rounded-xl border px-3.5 py-2.5 text-xs bg-orange-500/15 border-orange-500/40 text-orange-200';
-          sb.textContent = '⚠️ 테스트할 API 키를 먼저 입력해 주세요.';
+          setModalStatus('⚠️ 테스트할 API 키를 먼저 입력해 주세요.', 'warn');
           return;
         }
-        btn.disabled = true;
-        sb.className = 'rounded-xl border px-3.5 py-2.5 text-xs bg-sky-500/15 border-sky-500/40 text-sky-200';
-        sb.textContent = '⏳ ' + model + ' 연결 테스트 중...';
+        if (btn) btn.disabled = true;
+        setModalStatus('⏳ 연결 테스트 진행 중... (Gemini 서버 응답 확인 중)', 'loading');
+
         try {
-          if (!discoveredModels.length) await discoverModels(key, true);
           var r = await callGeminiWithFallback({
             apiKey: key,
             preferredModel: model,
-            contents: [{ role: 'user', parts: [{ text: 'Reply OK only.' }] }],
-            generationConfig: { maxOutputTokens: 16 },
-            onProgress: function (m) { sb.textContent = m; }
+            contents: [{ parts: [{ text: 'OK' }] }],
+            generationConfig: { maxOutputTokens: 5 },
+            onProgress: function (m) { setModalStatus(m, 'loading'); }
           });
           safeStorage.setItem(KEY_STORAGE, key);
           safeStorage.setItem(MODEL_STORAGE, r.usedModel);
-          byId('selectApiModel').value = r.usedModel;
+          if (sel) sel.value = r.usedModel;
           isVerified = true;
           updateApiHeaderBadge();
-          sb.className = 'rounded-xl border px-3.5 py-3 text-xs bg-emerald-500/15 border-emerald-500/50 text-emerald-200';
-          sb.innerHTML = '<strong>✅ 연결 테스트 성공! (' + r.usedModel + ' · ' + r.latencyMs + 'ms)</strong><div class="mt-1 opacity-90">' +
-            (r.fallbackUsed ? '※ 선택한 모델 혼잡으로 ' + r.usedModel + '로 자동 우회 연결 및 저장되었습니다.' : '키와 모델이 자동 저장되었습니다. 창을 닫고 바로 분석을 실행하세요!') + '</div>';
-          showToast('✅ 연결 성공 (' + r.usedModel + ')', 'success');
+          setModalStatus(
+            '<strong>✅ 연결 성공! (적용 모델: <code>' + escapeHtml(r.usedModel) + '</code> · ' + r.latencyMs + 'ms)</strong>' +
+            '<div class="mt-1 opacity-90">' + (r.fallbackUsed ? '※ 선택한 모델 혼잡으로 대체 모델에 자동 연결 및 저장되었습니다.' : '키와 모델이 자동 저장되었습니다. 창을 닫고 바로 분석을 실행하세요!') + '</div>',
+            'success'
+          );
+          showToast('✅ 연결 성공! (' + r.usedModel + ')', 'success');
         } catch (err) {
           isVerified = false;
           updateApiHeaderBadge();
-          sb.className = 'rounded-xl border px-3.5 py-3 text-xs bg-red-500/15 border-red-500/45 text-red-200';
-          sb.textContent = '❌ 연결 실패: ' + err.message;
+          setModalStatus('❌ 연결 실패: ' + escapeHtml(err.message), 'error');
         } finally {
-          btn.disabled = false;
+          if (btn) btn.disabled = false;
         }
       }
 
@@ -1818,9 +1923,7 @@
         byId('inputApiKey').value = '';
         isVerified = false;
         updateApiHeaderBadge();
-        var sb = byId('apiTestStatusBox');
-        sb.className = 'rounded-xl border px-3.5 py-2.5 text-xs bg-white/5 border-[#2a3044] text-gray-300';
-        sb.textContent = '🗑️ 저장된 API 키가 삭제되었습니다.';
+        setModalStatus('🗑️ 저장된 API 키가 삭제되었습니다.', 'neutral');
         showToast('API 키가 삭제되었습니다.', 'info');
       }
 
@@ -2085,18 +2188,37 @@
 
       function renderCityDropdown(q) {
         var dd = byId('cityDropdown');
-        var term = (q || '').trim().toLowerCase();
-        var cho = getChosung(term);
-        var list = !term ? CITY_DB.slice(0, 12) : CITY_DB.filter(function (c) {
-          return c.searchText.indexOf(term) !== -1 || c.searchCho.indexOf(cho) !== -1;
-        }).slice(0, 18);
+        var raw = (q || '').trim().toLowerCase();
+        var tokens = raw ? raw.split(/\s+/).filter(Boolean) : [];
+        var list;
+
+        if (!tokens.length) {
+          list = CITY_DB.slice(0, 15);
+        } else {
+          list = CITY_DB.map(function (c) {
+            var matched = tokens.every(function (tk) {
+              var tkCho = getChosung(tk);
+              return c.searchText.indexOf(tk) !== -1 || (tkCho.length >= 2 && c.searchCho.indexOf(tkCho) !== -1);
+            });
+            if (!matched) return null;
+            var score = 0;
+            var fullLow = c.fullName.toLowerCase();
+            var nameLow = c.name.toLowerCase();
+            if (fullLow === raw || nameLow === raw) score += 100;
+            else if (fullLow.indexOf(raw) === 0 || nameLow.indexOf(raw) === 0) score += 60;
+            else if (fullLow.indexOf(raw) !== -1) score += 30;
+            return { city: c, score: score };
+          }).filter(Boolean).sort(function (a, b) {
+            return b.score - a.score;
+          }).slice(0, 25).map(function (x) { return x.city; });
+        }
 
         if (!list.length) {
-          dd.innerHTML = '<div class="px-4 py-3 text-xs text-gray-400 text-center">검색 결과 없음 (경도를 직접 입력하세요)</div>';
+          dd.innerHTML = '<div class="px-4 py-3 text-xs text-gray-400 text-center">검색 결과 없음 — 상단 [🗺️ 시·도별 탐색]을 누르거나 경도를 직접 입력하세요</div>';
         } else {
           dd.innerHTML = list.map(function (c, i) {
             return '<button type="button" data-idx="' + i + '" class="city-opt touch-compact w-full text-left px-3.5 py-2.5 flex items-center justify-between gap-2 hover:bg-amber-500/15 text-gray-200">' +
-              '<span class="text-xs font-bold truncate">' + c.fullName + '</span>' +
+              '<span class="text-xs font-bold truncate">' + escapeHtml(c.fullName) + '</span>' +
               '<span class="text-[10px] font-mono text-amber-300 shrink-0">' + fmtLon(c.lon) + '</span></button>';
           }).join('');
           dd.querySelectorAll('.city-opt').forEach(function (btn) {
@@ -2105,6 +2227,56 @@
           });
         }
         dd.classList.remove('hidden');
+      }
+
+      var activeProvinceAbbr = '전체';
+      function renderRegionBrowser(abbr) {
+        if (abbr) activeProvinceAbbr = abbr;
+        var tabsEl = byId('provinceFilterTabs');
+        var chipsEl = byId('provinceCityChips');
+        if (!tabsEl || !chipsEl) return;
+
+        var abbrs = ['전체'].concat(RAW_REGIONS.map(function (r) { return r.abbr; }));
+        tabsEl.innerHTML = abbrs.map(function (ab) {
+          var act = ab === activeProvinceAbbr;
+          return '<button type="button" data-prov-abbr="' + ab + '" class="prov-tab-btn touch-compact text-[11px] px-2 py-1 rounded-md font-bold transition ' +
+            (act ? 'bg-amber-500/25 text-amber-200 border border-amber-500/55' : 'bg-white/5 text-gray-400 hover:text-white border border-transparent') + '">' + ab + '</button>';
+        }).join('');
+
+        tabsEl.querySelectorAll('.prov-tab-btn').forEach(function (b) {
+          b.addEventListener('click', function () { renderRegionBrowser(b.getAttribute('data-prov-abbr')); });
+        });
+
+        var filtered = activeProvinceAbbr === '전체'
+          ? CITY_DB
+          : CITY_DB.filter(function (c) { return c.abbr === activeProvinceAbbr; });
+
+        chipsEl.innerHTML = filtered.map(function (c, i) {
+          var isSel = c.fullName === state.cityName;
+          var label = activeProvinceAbbr === '전체' ? c.fullName : c.name;
+          return '<button type="button" data-chip-idx="' + i + '" class="browser-city-chip touch-compact text-[11px] px-2.5 py-1 rounded-lg border transition ' +
+            (isSel ? 'bg-amber-500/25 border-amber-500/60 text-amber-200 font-bold' : 'bg-[#131724] border-[#262c3f] hover:border-amber-500/40 text-gray-200') + '">' +
+            escapeHtml(label) + ' <span class="text-[9px] font-mono text-gray-400">' + c.lon.toFixed(1) + '°</span></button>';
+        }).join('');
+
+        chipsEl.querySelectorAll('.browser-city-chip').forEach(function (b) {
+          b.addEventListener('click', function () {
+            selectCity(filtered[parseInt(b.getAttribute('data-chip-idx'), 10)]);
+            renderRegionBrowser();
+          });
+        });
+      }
+
+      function toggleRegionBrowser(forceState) {
+        var panel = byId('regionBrowserPanel');
+        if (!panel) return;
+        var willOpen = typeof forceState === 'boolean' ? forceState : panel.classList.contains('hidden');
+        if (willOpen) {
+          renderRegionBrowser();
+          panel.classList.remove('hidden');
+        } else {
+          panel.classList.add('hidden');
+        }
       }
 
       function setGender(g) {
@@ -2202,6 +2374,7 @@
       window.handleCopyPrompt = handleCopyPrompt;
       window.handleCopyReport = handleCopyReport;
       window.runAnalysis = runAnalysis;
+      window.toggleRegionBrowser = toggleRegionBrowser;
 
       /*************************************************************************
        * 7. 초기화 및 입력 이벤트 바인딩
